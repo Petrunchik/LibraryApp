@@ -13,6 +13,9 @@ from services.publishers import PublisherService
 from repositories.authors import AuthorsRepository
 from services.authors import AuthorService
 
+from repositories.genres import GenreRepository
+from services.genres import GenreService
+
 
 async def get_async_db() -> AsyncGenerator[AsyncSession, None]:
     """
@@ -44,3 +47,11 @@ async def get_author_repository(db: AsyncSession = Depends(get_async_db)) -> Aut
 
 async def get_author_service(author_repo: AuthorsRepository = Depends(get_author_repository)) -> AuthorService:
     return AuthorService(author_repo=author_repo)
+
+
+async def get_genre_repository(db: AsyncSession = Depends(get_async_db)) -> GenreRepository:
+    return GenreRepository(db=db)
+
+
+async def get_genre_service(genre_repo: GenreRepository = Depends(get_genre_repository)) -> GenreService:
+    return GenreService(genre_repo=genre_repo)
