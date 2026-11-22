@@ -14,15 +14,15 @@ class BookCopyResponse(BaseModel):
     id: UUID
     status: BookCopyStatus
     inventory_number: str
-    book_id: UUID
+    book_public_id: str
     is_active: bool
 
 
 class AddBookCopy(BaseModel):
     status: BookCopyStatus
-    book_id: UUID
+    book_public_id: str
 
 
 class EditBookCopy(BaseModel):
     status: BookCopyStatus
-    book_id: UUID
+    book_public_id: str

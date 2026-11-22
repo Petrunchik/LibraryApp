@@ -1,7 +1,7 @@
 from enum import Enum
 from uuid import UUID, uuid4
 
-from sqlalchemy import Enum as SAEnum
+from sqlalchemy import Enum as SAEnum, Sequence
 from sqlalchemy import ForeignKey, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -22,6 +22,13 @@ book_copy_status_type = SAEnum(
     metadata=Base.metadata,
 )
 
+inventory_number_seq = Sequence(
+    "inventory_number_seq",
+    start=1,
+    increment=1,
+    metadata=Base.metadata,
+)
+
 
 class BookCopy(Base):
     __tablename__ = "book_copies"
@@ -32,6 +39,13 @@ class BookCopy(Base):
         default=BookCopyStatus.AVAILABLE,
         server_default=BookCopyStatus.AVAILABLE.value,
     )
-    inventory_number: Mapped[str] = mapped_column(String(15), unique=True)
-    book_id: Mapped[UUID] = mapped_column(ForeignKey("books.id"))
+    inventory_number: Mapped[str] = mapped_column(
+        String(15),
+        server_default=text(
+            "'inv_' || LPAD(nextval('inventory_number_seq')::text, 10, '0')"
+        ),
+        unique=True,
+        nullable=False,
+    )
+    book_public_id: Mapped[str] = mapped_column(ForeignKey("books.book_public_id"))
     is_active: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
