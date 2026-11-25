@@ -12,5 +12,5 @@ class Review(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     grade: Mapped[int]
-    reader_id: Mapped[UUID]
-    book_id: Mapped[UUID] = mapped_column(ForeignKey("books.id"))
+    reader_public_id: Mapped[str]
+    book_public_id: Mapped[str] = mapped_column(ForeignKey("books.book_public_id"))
