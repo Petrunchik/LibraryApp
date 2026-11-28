@@ -2,6 +2,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from models.users import User
+from core.user_role import UserRole
+
 
 class UserRepository:
     def __init__(self, db: AsyncSession) -> None:
@@ -25,6 +27,41 @@ class UserRepository:
         )
         if user is None:
             return None
+        return user
+
+
+    async def update_user_role(self, user_public_id: str, user_role: UserRole) -> User | None:
+        user = await self.db.scalar(
+            select(User)
+            .where(
+                User.user_public_id == user_public_id,
+                User.is_active.is_(True),
+                User.is_blocked.is_(False),
+            )
+        )
+        if user is None:
+            return None
+        user.role = user_role
+        await self.db.commit()
+        await self.db.refresh(user)
+        return user
+
+
+    async def block_user(self, user_public_id: str, reason: str) -> User | None:
+        user = await self.db.scalar(
+            select(User)
+            .where(
+                User.user_public_id == user_public_id,
+                User.is_active.is_(True),
+                User.is_blocked.is_(False)
+            )
+        )
+        if user is None:
+            return None
+        user.reason = reason
+        user.is_blocked = True
+        await self.db.commit()
+        await self.db.refresh(user)
         return user
     
 

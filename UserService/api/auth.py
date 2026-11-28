@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
+from fastapi.security import OAuth2PasswordRequestForm
 
 from core.dependencies import get_auth_service
-from schemas.auth import UserAuthResponse, UserLoginRequest, UserRegisterRequest
-from services.auth import AuthService, PhoneNumberAlreadyExists, UserNotFound, WrongPassword, UserIsInactive, UserIsBLocked, UserNotFound
+from schemas.auth import UserAuthResponse, UserRegisterRequest
+from services.auth import AuthService, UserLoginRequest, PhoneNumberAlreadyExists, UserNotFound, WrongPassword, UserIsInactive, UserIsBLocked, UserNotFound
 
 router = APIRouter(
     prefix="/auth",
@@ -30,11 +31,12 @@ async def register(user_data: UserRegisterRequest, response: Response, auth_serv
 
 
 @router.post("/login", response_model=UserAuthResponse)
-async def login(user_data: UserLoginRequest, response: Response, auth_service: AuthService = Depends(get_auth_service)):
+async def login(response: Response, form_data: OAuth2PasswordRequestForm = Depends(), auth_service: AuthService = Depends(get_auth_service)):
     """
     Функция для входа уже зарегистрированного пользователя
     """
     try:
+        user_data = UserLoginRequest(phone_number=form_data.username, password=form_data.password)
         user, refresh_token = await auth_service.login_user(user_data)
         response.set_cookie(
             key="refresh_token",

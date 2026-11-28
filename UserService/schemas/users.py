@@ -28,7 +28,6 @@ class UserRoleUpdateRequest(BaseModel):
 
 class UserBlockRequest(BaseModel):
     user_public_id: str
-    is_blocked: bool
     reason: str
 
 
@@ -38,3 +37,8 @@ class UserRegister(BaseModel):
     phone_number: str
     email: str
     password: str
+
+
+class UserTokenData(BaseModel):
+    user_public_id: str
+    role: UserRoleScheme
