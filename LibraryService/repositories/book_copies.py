@@ -1,12 +1,10 @@
 from typing import Sequence
-from uuid import UUID
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models.book_copies import BookCopy
+from models.book_copies import BookCopy, BookCopyStatus
 from models.books import Book
-
 
 class BookCopyRepository:
     def __init__(self, db: AsyncSession) -> None:
@@ -23,7 +21,59 @@ class BookCopyRepository:
         return book_copies.all()
 
 
-    async def get_book_copies_by_book_public_id(self, book_public_id: str, skip: int, limit: int) -> Sequence[BookCopy | None]:
+    async def get_book_copy_by_inventory_number(self, inventory_number: str) -> BookCopy | None:
+        book_copy = await self.db.scalar(
+            select(BookCopy)
+            .where(
+                BookCopy.inventory_number == inventory_number,
+                BookCopy.is_active.is_(True)
+            )
+        )
+        if book_copy is None:
+            return None
+        return book_copy
+
+
+    async def change_book_copy_status(
+        self, 
+        inventory_number: str, 
+        status: BookCopyStatus, 
+        expected_status: BookCopyStatus | None = None
+    ) -> BookCopy | None:
+        if expected_status:
+            book_copy = await self.db.execute(
+                update(BookCopy)
+                .where(
+                    BookCopy.inventory_number == inventory_number,
+                    BookCopy.status == expected_status,
+                    BookCopy.is_active.is_(True)
+                )
+                .values(status=status)
+                .returning(BookCopy)
+            )
+        else:
+            book_copy = await self.db.execute(
+                update(BookCopy)
+                .where(
+                    BookCopy.inventory_number == inventory_number,
+                    BookCopy.is_active.is_(True)
+                )
+                .values(status=status)
+                .returning(BookCopy)
+            )     
+        result = book_copy.scalar_one_or_none()       
+        if result is None:
+            return None
+        await self.db.flush()
+        return result
+
+
+    async def get_book_copies_by_book_public_id(
+            self,
+            book_public_id: str, 
+            skip: int, 
+            limit: int
+    ) -> Sequence[BookCopy | None]:
         book_copies = await self.db.scalars(
             select(BookCopy)
             .join(Book, Book.book_public_id == BookCopy.book_public_id)

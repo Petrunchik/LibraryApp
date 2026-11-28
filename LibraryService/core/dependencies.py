@@ -22,6 +22,11 @@ from services.book_copies import BookCopyService
 from repositories.reviews import ReviewRepository
 from services.reviews import ReviewService
 
+from repositories.loans import LoanRepository
+from services.loans import LoanService
+
+from .loan_unit_of_work import LoanUnitOfWork
+
 
 async def get_async_db() -> AsyncGenerator[AsyncSession, None]:
     """
@@ -83,3 +88,19 @@ async def get_review_service(
     book_repo: BookRepository = Depends(get_books_repo)
 ) -> ReviewService:
     return ReviewService(review_repo=review_repo, book_repo=book_repo)
+
+
+async def get_unit_of_work(db: AsyncSession = Depends(get_async_db)) -> LoanUnitOfWork:
+    return LoanUnitOfWork(db)
+
+
+async def get_loans_repository(db: AsyncSession = Depends(get_async_db)) -> LoanRepository:
+    return LoanRepository(db=db)
+
+
+async def get_loans_service(
+        loan_repo: LoanRepository = Depends(get_loans_repository),
+        book_copy_repo: BookCopyRepository = Depends(get_book_copy_repository),
+        uow: LoanUnitOfWork = Depends(get_unit_of_work)
+) -> LoanService:
+    return LoanService(loan_repo=loan_repo, book_copy_repo=book_copy_repo, uow=uow)

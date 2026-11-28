@@ -14,8 +14,8 @@ class Loan(Base):
     loaned_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
-    book_copy_id: Mapped[UUID] = mapped_column(ForeignKey("book_copies.id"))
+    book_copy_inventory_number: Mapped[str] = mapped_column(ForeignKey("book_copies.inventory_number"))
     returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    user_id: Mapped[UUID]
-    issued_by: Mapped[UUID]
-    accepted_by: Mapped[UUID | None]
+    user_public_id: Mapped[str]
+    issued_by: Mapped[str]
+    accepted_by: Mapped[str | None]
