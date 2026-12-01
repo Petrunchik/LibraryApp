@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     postgres_password: str
     postgres_host: str = "reservation-db"
     postgres_port: int = 5432
+    grpc_address: str = "localhost:50050"
+    reservation_expiry_period_days: int = 7
+    reservation_limit: int = 5
 
     model_config = SettingsConfigDict(
         env_file=".env",

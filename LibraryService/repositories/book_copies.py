@@ -38,29 +38,21 @@ class BookCopyRepository:
         self, 
         inventory_number: str, 
         status: BookCopyStatus, 
-        expected_status: BookCopyStatus | None = None
+        expected_status: BookCopyStatus | None = None,
     ) -> BookCopy | None:
+        book_copy_filter = (BookCopy.is_active.is_(True))
+
         if expected_status:
-            book_copy = await self.db.execute(
-                update(BookCopy)
-                .where(
-                    BookCopy.inventory_number == inventory_number,
-                    BookCopy.status == expected_status,
-                    BookCopy.is_active.is_(True)
-                )
-                .values(status=status)
-                .returning(BookCopy)
-            )
-        else:
-            book_copy = await self.db.execute(
-                update(BookCopy)
-                .where(
-                    BookCopy.inventory_number == inventory_number,
-                    BookCopy.is_active.is_(True)
-                )
-                .values(status=status)
-                .returning(BookCopy)
-            )     
+            book_copy_filter.add(BookCopy.status == expected_status)
+        if inventory_number:
+            book_copy_filter.add(BookCopy.inventory_number == inventory_number)
+
+        book_copy = await self.db.execute(
+            update(BookCopy)
+            .where(*book_copy_filter)
+            .values(status=status)
+            .returning(BookCopy)
+        )    
         result = book_copy.scalar_one_or_none()       
         if result is None:
             return None
@@ -122,3 +114,25 @@ class BookCopyRepository:
         book_copy.is_active = False
         await self.db.commit()
         return True
+
+
+    async def reserve_available_copy(self, book_public_id: str) -> BookCopy | None:
+        result = await self.db.execute(
+            select(BookCopy)
+            .where(
+                BookCopy.book_public_id == book_public_id,
+                BookCopy.status == BookCopyStatus.AVAILABLE,
+                BookCopy.is_active.is_(True),
+            )
+            .order_by(BookCopy.id)
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        )
+
+        book_copy = result.scalar_one_or_none()
+        if book_copy is None:
+            return None
+
+        book_copy.status = BookCopyStatus.RESERVED
+        await self.db.flush()
+        return book_copy

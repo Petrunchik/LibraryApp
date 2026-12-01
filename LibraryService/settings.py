@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     postgres_host: str = "library-db"
     postgres_port: int = 5432
     loan_limit: int = 5
+    grpc_address: str = "localhost:50050"
 
     model_config = SettingsConfigDict(
         env_file=".env",

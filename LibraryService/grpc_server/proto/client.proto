@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package reservation;
+
+enum ReservationResultType {
+    RESERVATION_RESULT_UNSPECIFIED = 0;
+    RESERVATION_FAILED = 1;
+    RESERVATION_COMPLETED = 2;
+}
+
+message ReservationBookCopyRequest {
+    string book_public_id = 1;
+}
+
+message ReservationBookCopyResponse {
+    string book_copy_id = 1;
+    ReservationResultType result = 2; 
+}
+
+service LibraryService {
+    rpc ReservationCreate (ReservationBookCopyRequest) returns (ReservationBookCopyResponse);
+}

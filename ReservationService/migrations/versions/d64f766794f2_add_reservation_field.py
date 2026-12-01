@@ -37,7 +37,7 @@ def upgrade() -> None:
     op.create_table('reservation_history',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('reservation_id', sa.Uuid(), nullable=False),
-    sa.Column('old_status', sa.Enum('waiting', 'ready', 'cancelled', 'expired', 'completed', name='reservation_status'), nullable=False),
+    sa.Column('old_status', sa.Enum('waiting', 'ready', 'cancelled', 'expired', 'completed', name='reservation_status'), nullable=True),
     sa.Column('new_status', sa.Enum('waiting', 'ready', 'cancelled', 'expired', 'completed', name='reservation_status'), nullable=False),
     sa.Column('changed_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
     sa.Column('reason', sa.Text(), nullable=False),
