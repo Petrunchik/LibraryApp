@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from schemas.reservations import ReservationData, ReservationResponse, QueuePositionResponse
 from schemas.reservations_history import ReservationHistoryData, ReservationHistoryReason, ReservationHistoryResponse
-from models.reservations import ReservationStatus
+from models.reservations import ReservationStatus, Reservation
 from integrations.client import LibraryGRCPClient
 from integrations.library_grpc import client_pb2
 from settings import get_settings
@@ -19,6 +19,14 @@ class UserHasLimit(Exception):
 
 class ReservationNotFound(Exception):
     """Бронирование не найдено"""
+
+
+class WaitingReaderNotFound(Exception):
+    """Пользователь в очереди не найден"""
+
+
+class BookCopyUnavailable(Exception):
+    """Экземпляр недоступен"""
 
 
 class ReservationService:
@@ -69,67 +77,96 @@ class ReservationService:
         )
 
 
-    async def create_reservation(self, user_public_id: str, book_public_id: str) -> ReservationResponse:
-        waiting_reservation = await self.reservation_repo.get_waiting_reservation(user_public_id, book_public_id)
-        if not waiting_reservation:
-            user_limit = await self.reservation_repo.has_reservation_limit(user_public_id)
-            if user_limit is True:
-                raise UserHasLimit("Пользователь достиг максимального лимита активных бронирований")
-        if waiting_reservation and waiting_reservation.status == ReservationStatus.READY:
-            return waiting_reservation
+    async def __reservation_book_copy(self, user_public_id: str, book_public_id: str) -> ReservationData:
         client = LibraryGRCPClient()
+        data: dict[str, object] = {"user_public_id": user_public_id, "book_public_id": book_public_id}
         try:
             book_copy = await client.reserve_book_copy(book_public_id)
             if book_copy.result == client_pb2.RESERVATION_COMPLETED:
-                reservation_data = ReservationData(
-                    user_public_id=user_public_id,
-                    book_public_id=book_public_id,
-                    book_copy_id=book_copy.book_copy_id,
-                    status=ReservationStatus.READY,
-                    expires_at=datetime.now() + timedelta(days=settings.reservation_expiry_period_days),
-                    assigned_at=datetime.now(),
-                )
+                data.update({
+                    "book_copy_id": book_copy.book_copy_id,
+                    "status": ReservationStatus.READY,
+                    "expires_at": datetime.now() + timedelta(days=settings.reservation_expiry_period_days),
+                    "assigned_at": datetime.now(),
+                })
             elif book_copy.result == client_pb2.RESERVATION_FAILED:
-                reservation_data = ReservationData(
-                    user_public_id=user_public_id,
-                    book_public_id=book_public_id,
-                    status=ReservationStatus.WAITING,
-                )
+                data["status"]=ReservationStatus.WAITING
             else:
                 raise RuntimeError(f"Неизвестный результат резервирования: {book_copy.result}")
         finally:
             await client.close()
-        reason = ReservationHistoryReason.COPY_ASSIGNED if reservation_data.status == ReservationStatus.READY else None
-        if waiting_reservation and reason:
-            old_status = waiting_reservation.status
-            update_reservation = await self.reservation_repo.update_reservation_data(
-                waiting_reservation.id,
-                reservation_data.model_dump()
-            )
+        reservation_data = ReservationData.model_validate(data)
+        return reservation_data
+
+
+    async def __add_to_queue(self, user_public_id: str, book_public_id: str) -> ReservationResponse:
+        reservation_data = ReservationData(
+            user_public_id=user_public_id,
+            book_public_id=book_public_id,
+            status=ReservationStatus.WAITING
+        )
+        reservation = await self.reservation_repo.create_reservation(reservation_data.model_dump())
+        await self.__add_to_reservation_history(
+            reservation_id=reservation.id,
+            old_status=None,
+            new_status=ReservationStatus.WAITING,
+            reason=ReservationHistoryReason.COPY_UNAVAILABLE,
+        )
+        return reservation
+
+
+    async def asign_available_copy(self, book_public_id: str) -> ReservationResponse:
+        first_waiting_reader = await self.reservation_repo.get_first_waiting_reservation(book_public_id)
+        if first_waiting_reader is None:
+            raise WaitingReaderNotFound("Пользователь в очереди не найден")
+        reservation = await self.__reservation_book_copy(user_public_id=first_waiting_reader.user_public_id, book_public_id=book_public_id)
+        if reservation.status == ReservationStatus.WAITING:
+            raise BookCopyUnavailable("Экземпляр недоступен")
+        updated_reservation = await self.reservation_repo.update_reservation_data(
+            reservation_id=first_waiting_reader.id, 
+            update_data=reservation.model_dump()
+        )
+        if updated_reservation is None:
+            raise ReservationNotFound("Бронирование не найдено")
+        await self.__add_to_reservation_history(
+            reservation_id=first_waiting_reader.id,
+            old_status=ReservationStatus.WAITING,
+            new_status=updated_reservation.status,
+            reason=ReservationHistoryReason.COPY_ASSIGNED,
+        )
+        return updated_reservation
+    
+
+    async def create_reservation(self, user_public_id: str, book_public_id: str) -> ReservationResponse:
+        user_active_reservation = await self.reservation_repo.get_active_reservation(user_public_id, book_public_id)
+        if user_active_reservation:
+            return user_active_reservation
+        if await self.reservation_repo.has_reservation_limit(user_public_id):
+            raise UserHasLimit("Пользователь достиг максимального лимита активных бронирований")
+        waiting_reservation_queue = await self.reservation_repo.has_waiting_reservation(book_public_id)
+        if waiting_reservation_queue:
+            reservation = await self.__add_to_queue(user_public_id=user_public_id, book_public_id=book_public_id)
+            return reservation
+        reservation_book_copy = await self.__reservation_book_copy(user_public_id=user_public_id, book_public_id=book_public_id)
+        if reservation_book_copy.status == ReservationStatus.READY:
+            reservation = await self.reservation_repo.create_reservation(reservation_book_copy.model_dump())
             await self.__add_to_reservation_history(
-                reservation_id=update_reservation.id, 
-                old_status=old_status,
-                new_status=update_reservation.status,
-                reason=ReservationHistoryReason.COPY_ASSIGNED,
-            )
-            return update_reservation
-        elif waiting_reservation:
-            return waiting_reservation
-        else:
-            reservation = await self.reservation_repo.create_reservation(reservation_data.model_dump())
-            await self.__add_to_reservation_history(
-                reservation_id=reservation.id, 
+                reservation_id=reservation.id,
                 old_status=None,
-                new_status=reservation.status,
+                new_status=ReservationStatus.READY,
                 reason=ReservationHistoryReason.RESERVATION_CREATED,
             )
             return reservation
+        else:
+            reservation = await self.__add_to_queue(user_public_id=user_public_id, book_public_id=book_public_id)
+            return reservation            
 
 
     async def cancel_reservation(self, reservation_id: UUID, user_public_id: str) -> ReservationResponse:
-        old_status, reservation = await self.reservation_repo.cancel_reservation(reservation_id, user_public_id)
-        if reservation is None:
+        result = await self.reservation_repo.cancel_reservation(reservation_id, user_public_id)
+        if result is None:
             raise ReservationNotFound("Бронирование не найдено")
+        old_status, reservation = result
         await self.__add_to_reservation_history(
             reservation_id=reservation.id,
             old_status=old_status,
