@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from schemas.reservations import ReservationData, ReservationResponse, QueuePositionResponse
 from schemas.reservations_history import ReservationHistoryData, ReservationHistoryReason, ReservationHistoryResponse
-from models.reservations import ReservationStatus, Reservation
+from models.reservations import ReservationStatus
 from integrations.client import LibraryGRCPClient
 from integrations.library_grpc import client_pb2
 from settings import get_settings

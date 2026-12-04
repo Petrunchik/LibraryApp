@@ -1,9 +1,10 @@
 from typing import List
-from uuid import UUID
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 
 from schemas.book_copies import BookCopyResponse, AddBookCopy, EditBookCopy
+from schemas.events import DefaultMessage, BookCopyEventPayload
 from core.dependencies import get_book_copy_service
 from services.book_copies import BookCopyService, BookCopyNotFound, BookNotFound
 
@@ -41,6 +42,7 @@ async def get_book_copies_by_book(
 @router.post("/add", response_model=BookCopyResponse)
 async def add_book_copy(
     book_data: AddBookCopy,
+    request: Request,
     book_copy_service: BookCopyService = Depends(get_book_copy_service)
 ):
     """
@@ -48,6 +50,11 @@ async def add_book_copy(
     """
     try:
         book_copy = await book_copy_service.add_book_copy(book_data)
+        message_body = DefaultMessage(
+            event_id=uuid4(),
+            payload=BookCopyEventPayload(book_public_id=book_copy.book_public_id)
+        )
+        await request.app.state.rabbit_mq.publish_message(message=message_body, routing_key="book_copy.added")
     except BookNotFound:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Книга не найдена")
     return book_copy

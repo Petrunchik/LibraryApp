@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     grpc_address: str = "localhost:50050"
     reservation_expiry_period_days: int = 7
     reservation_limit: int = 5
+    rabbitmq_url: str
 
     model_config = SettingsConfigDict(
         env_file=".env",

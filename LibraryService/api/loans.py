@@ -1,9 +1,10 @@
 from typing import List
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 
 from schemas.loans import LoanResponse, LoanIssue
+from schemas.events import DefaultMessage, BookCopyEventPayload
 from core.dependencies import get_loans_service
 from services.loans import (LoanService, LoanNotFound, LoanUnavailable, 
                             ReturnFailed, LoanLimit, BookCopyUnavailable)
@@ -62,12 +63,17 @@ async def issue_book(
 
 
 @router.post("/return", response_model=LoanResponse)
-async def return_book(book_copy_inventory_number: str, user_public_id: str, loan_service: LoanService = Depends(get_loans_service)):
+async def return_book(book_copy_inventory_number: str, user_public_id: str, request: Request, loan_service: LoanService = Depends(get_loans_service)):
     """
     Функция для возврата книги
     """
     try:
-        returned_loan = await loan_service.return_book(book_copy_inventory_number, user_public_id)
+        book_public_id, returned_loan = await loan_service.return_book(book_copy_inventory_number, user_public_id)
+        message_body = DefaultMessage(
+            event_id=uuid4(),
+            payload=BookCopyEventPayload(book_public_id=book_public_id)
+        )
+        await request.app.state.rabbit_mq.publish_message(message=message_body, routing_key="book_copy.added")
     except ReturnFailed:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Выдача не найдена")
     except BookCopyNotFound:

@@ -2,6 +2,7 @@ from typing import Sequence
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from models.book_copies import BookCopy, BookCopyStatus
 from models.books import Book
@@ -40,12 +41,12 @@ class BookCopyRepository:
         status: BookCopyStatus, 
         expected_status: BookCopyStatus | None = None,
     ) -> BookCopy | None:
-        book_copy_filter = (BookCopy.is_active.is_(True))
+        book_copy_filter: list[ColumnElement[bool]] = [BookCopy.is_active.is_(True)]
 
         if expected_status:
-            book_copy_filter.add(BookCopy.status == expected_status)
+            book_copy_filter.append(BookCopy.status == expected_status)
         if inventory_number:
-            book_copy_filter.add(BookCopy.inventory_number == inventory_number)
+            book_copy_filter.append(BookCopy.inventory_number == inventory_number)
 
         book_copy = await self.db.execute(
             update(BookCopy)

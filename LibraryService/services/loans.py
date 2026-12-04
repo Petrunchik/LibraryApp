@@ -72,7 +72,7 @@ class LoanService:
             return loan
 
 
-    async def return_book(self, book_copy_inventory_number: str, user_public_id: str) -> LoanResponse:
+    async def return_book(self, book_copy_inventory_number: str, user_public_id: str) -> tuple[str, LoanResponse]:
         async with self.uow as uow:
             returned_loan = await uow.loans.return_book(book_copy_inventory_number, user_public_id)
             if returned_loan is None:
@@ -84,4 +84,4 @@ class LoanService:
             )
             if book_copy is None:
                 raise BookCopyUnavailable("Книга недоступна для выдачи")
-            return returned_loan
+            return book_copy.book_public_id, returned_loan
